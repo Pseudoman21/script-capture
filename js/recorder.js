@@ -1,23 +1,43 @@
 import { state, bus } from './store.js';
 import { getStream } from './camera.js';
 
-const MIMES = [
+// Order matters. Explicit AAC-in-MP4 first (plays everywhere, incl. iOS Photos
+// and Android galleries). Bare 'video/mp4' is only safe where the browser's
+// default audio codec is AAC (Safari) — Chrome picks Opus-in-MP4, which most
+// phone players treat as silent — so it is verified separately in pickMime().
+const MP4_AAC = [
   'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
-  'video/mp4',
+  'video/mp4;codecs=avc1,mp4a.40.2',
+  'video/mp4;codecs=avc1,mp4a'
+];
+const WEBM = [
   'video/webm;codecs=vp9,opus',
   'video/webm;codecs=vp8,opus',
   'video/webm'
 ];
-function pickMime() {
-  if (typeof MediaRecorder === 'undefined') return '';
-  return MIMES.find(m => MediaRecorder.isTypeSupported(m)) || '';
+const supported = m => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(m);
+
+function bareMp4IsAac(stream) {
+  if (!supported('video/mp4')) return false;
+  try {
+    const actual = new MediaRecorder(stream, { mimeType: 'video/mp4' }).mimeType || '';
+    return !/opus/i.test(actual);
+  } catch (e) { return false; }
 }
-const mime = pickMime();
-export const formatHint = mime
-  ? 'Saving as ' + (mime.startsWith('video/mp4') ? 'MP4' : 'WebM') + '. The script overlay is never part of the recording.'
+
+function pickMime(stream) {
+  const aac = MP4_AAC.find(supported);
+  if (aac) return aac;
+  if (stream && bareMp4IsAac(stream)) return 'video/mp4';
+  return WEBM.find(supported) || (supported('video/mp4') ? 'video/mp4' : '');
+}
+
+const staticMime = MP4_AAC.find(supported) || WEBM.find(supported) || (supported('video/mp4') ? 'video/mp4' : '');
+export const formatHint = staticMime
+  ? 'Saving as ' + (staticMime.startsWith('video/mp4') ? 'MP4' : 'WebM') + '. The script overlay is never part of the recording.'
   : 'This browser cannot record video (MediaRecorder unavailable). Try Chrome.';
 
-let recorder = null, chunks = [], startedAt = 0, elapsed = 0, timerInt = null, arming = false;
+let recorder = null, mime = '', chunks = [], startedAt = 0, elapsed = 0, timerInt = null, arming = false;
 
 export function isRecording() { return !!recorder && recorder.state !== 'inactive'; }
 
@@ -32,7 +52,11 @@ function tickTimer() {
 
 export async function startRecording() {
   const stream = getStream();
-  if (!stream || !mime || arming) return;
+  if (!stream || arming) return;
+  mime = pickMime(stream);
+  if (!mime) return;
+  const audio = stream.getAudioTracks()[0];
+  const hasMic = !!audio && audio.readyState === 'live';
   const n = state.countdown;
   if (n > 0) {
     arming = true;
@@ -41,15 +65,19 @@ export async function startRecording() {
     arming = false;
   }
   chunks = [];
-  recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 8_000_000 });
+  recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 8_000_000, audioBitsPerSecond: 128_000 });
+  // Use what the browser actually chose (it may add codecs or differ from the request).
+  if (recorder.mimeType) mime = recorder.mimeType;
   recorder.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
   recorder.onstop = finishRecording;
-  recorder.start(1000);
+  // No timeslice: iOS Safari drops/desyncs audio when MP4 is emitted in
+  // 1-second fragments. One blob on stop works on every platform.
+  recorder.start();
   elapsed = 0; startedAt = Date.now();
   timerInt = setInterval(tickTimer, 250);
   document.body.classList.add('recording');
   document.body.classList.toggle('hide-chrome', state.hideChrome);
-  bus.dispatchEvent(new CustomEvent('recording:status', { detail: { text: 'Recording' } }));
+  bus.dispatchEvent(new CustomEvent('recording:status', { detail: { text: hasMic ? 'Recording' : 'Recording (no mic!)' } }));
   bus.dispatchEvent(new CustomEvent('recording:started'));
   if (state.autoScroll) document.querySelector('teleprompter-panel').setScrolling(true);
 }
