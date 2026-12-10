@@ -12,13 +12,15 @@ export async function startCamera() {
   if (stream) stream.getTracks().forEach(t => t.stop());
   showGate('Starting camera…', 'Allow camera and microphone access when your browser asks.');
   const h = Number(state.quality);
+  // No echo cancellation: nothing plays through the speaker while recording,
+  // and on iPhones the voice-processing it enables makes the mic much quieter.
   const constraints = {
     video: state.videoId
       ? { deviceId: { exact: state.videoId }, width: { ideal: Math.round(h * 16 / 9) }, height: { ideal: h } }
       : { facingMode: 'user', width: { ideal: Math.round(h * 16 / 9) }, height: { ideal: h } },
     audio: state.audioId
-      ? { deviceId: { exact: state.audioId }, echoCancellation: true, noiseSuppression: true, autoGainControl: true }
-      : { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+      ? { deviceId: { exact: state.audioId }, echoCancellation: false, noiseSuppression: true, autoGainControl: true }
+      : { echoCancellation: false, noiseSuppression: true, autoGainControl: true }
   };
   try {
     stream = await navigator.mediaDevices.getUserMedia(constraints);

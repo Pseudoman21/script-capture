@@ -1,6 +1,7 @@
 import { state, save, commit, bus } from '../store.js';
 import { startCamera } from '../camera.js';
 import { formatHint } from '../recorder.js';
+import { boostSupported, isIOS } from '../audio.js';
 
 class SettingsDrawer extends HTMLElement {
   connectedCallback() {
@@ -28,7 +29,8 @@ class SettingsDrawer extends HTMLElement {
               <option value="2160">4K</option>
             </select>
           </label>
-          <label class="field"><span>Recording volume <b id="gainVal"></b></span><input id="micGain" type="range" min="0.5" max="4" step="0.1"></label>
+          <label class="field" id="gainField"><span>Recording volume <b id="gainVal"></b></span><input id="micGain" type="range" min="0.5" max="4" step="0.1"></label>
+          <p class="hint" id="gainHint"></p>
           <label class="check"><input id="mirrorChk" type="checkbox"><span>Mirror preview (recording stays unmirrored)</span></label>
         </div>
 
@@ -107,6 +109,10 @@ class SettingsDrawer extends HTMLElement {
     this.querySelector('#audioSel').addEventListener('change', e => { state.audioId = e.target.value; save(); startCamera(); });
 
     this.querySelector('#formatHint').textContent = formatHint;
+    this.querySelector('#gainField').hidden = !boostSupported;
+    this.querySelector('#gainHint').textContent = !boostSupported ? '' : isIOS
+      ? 'Set before you start recording. 100% records the mic untouched. Boosting on iPhone is experimental: if the video stops early, go back to 100%.'
+      : 'Set before you start recording to boost a quiet mic. 100% records the mic untouched.';
 
     bus.addEventListener('camera:devices', e => this.renderDevices(e.detail));
     bus.addEventListener('state:changed', () => this.syncFromState());

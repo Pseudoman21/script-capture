@@ -69,7 +69,9 @@ export async function startRecording() {
   await audioReady;
   chunks = [];
   const recAudio = hasMic ? processedAudioTrack(stream) : null;
-  const recStream = new MediaStream([...stream.getVideoTracks(), ...(recAudio ? [recAudio] : [])]);
+  // Unboosted: record the camera stream itself, exactly as before the boost existed.
+  const recStream = !recAudio || recAudio === audio ? stream
+    : new MediaStream([...stream.getVideoTracks(), recAudio]);
   recorder = new MediaRecorder(recStream, { mimeType: mime, videoBitsPerSecond: 8_000_000, audioBitsPerSecond: 128_000 });
   // Use what the browser actually chose (it may add codecs or differ from the request).
   if (recorder.mimeType) mime = recorder.mimeType;
