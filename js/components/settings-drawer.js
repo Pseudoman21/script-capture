@@ -28,6 +28,7 @@ class SettingsDrawer extends HTMLElement {
               <option value="2160">4K</option>
             </select>
           </label>
+          <label class="field"><span>Recording volume <b id="gainVal"></b></span><input id="micGain" type="range" min="0.5" max="4" step="0.1"></label>
           <label class="check"><input id="mirrorChk" type="checkbox"><span>Mirror preview (recording stays unmirrored)</span></label>
         </div>
 
@@ -92,6 +93,7 @@ class SettingsDrawer extends HTMLElement {
     bind('#lineHeight', 'lineHeight', Number);
     bind('#speed', 'speed', Number);
     bind('#opacity', 'opacity', Number);
+    bind('#micGain', 'micGain', Number);
     bind('#alignSel', 'align');
     bind('#guideChk', 'guide');
     bind('#flipChk', 'flip');
@@ -137,6 +139,8 @@ class SettingsDrawer extends HTMLElement {
     this.querySelector('#lineHeight').value = state.lineHeight;
     this.querySelector('#speed').value = state.speed;
     this.querySelector('#opacity').value = state.opacity;
+    this.querySelector('#gainVal').textContent = Math.round(state.micGain * 100) + '%';
+    this.querySelector('#micGain').value = state.micGain;
     this.querySelector('#alignSel').value = state.align;
     this.querySelector('#guideChk').checked = state.guide;
     this.querySelector('#flipChk').checked = state.flip;

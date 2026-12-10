@@ -17,8 +17,8 @@ export async function startCamera() {
       ? { deviceId: { exact: state.videoId }, width: { ideal: Math.round(h * 16 / 9) }, height: { ideal: h } }
       : { facingMode: 'user', width: { ideal: Math.round(h * 16 / 9) }, height: { ideal: h } },
     audio: state.audioId
-      ? { deviceId: { exact: state.audioId }, echoCancellation: true, noiseSuppression: true }
-      : { echoCancellation: true, noiseSuppression: true }
+      ? { deviceId: { exact: state.audioId }, echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+      : { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
   };
   try {
     stream = await navigator.mediaDevices.getUserMedia(constraints);

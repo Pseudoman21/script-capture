@@ -14,6 +14,7 @@ export const DEFAULTS = {
   countdown: 3,
   autoScroll: true,
   hideChrome: false,
+  micGain: 1.5,
   quality: '1080',
   videoId: '',
   audioId: ''

@@ -1,5 +1,6 @@
 import { state, bus } from './store.js';
 import { getStream } from './camera.js';
+import { unlockAudio, processedAudioTrack } from './audio.js';
 
 // Order matters. Explicit AAC-in-MP4 first (plays everywhere, incl. iOS Photos
 // and Android galleries). Bare 'video/mp4' is only safe where the browser's
@@ -53,6 +54,7 @@ function tickTimer() {
 export async function startRecording() {
   const stream = getStream();
   if (!stream || arming) return;
+  const audioReady = unlockAudio(); // must start before any await, while we're still in the click
   mime = pickMime(stream);
   if (!mime) return;
   const audio = stream.getAudioTracks()[0];
@@ -64,8 +66,11 @@ export async function startRecording() {
     await document.querySelector('countdown-overlay').run(n);
     arming = false;
   }
+  await audioReady;
   chunks = [];
-  recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 8_000_000, audioBitsPerSecond: 128_000 });
+  const recAudio = hasMic ? processedAudioTrack(stream) : null;
+  const recStream = new MediaStream([...stream.getVideoTracks(), ...(recAudio ? [recAudio] : [])]);
+  recorder = new MediaRecorder(recStream, { mimeType: mime, videoBitsPerSecond: 8_000_000, audioBitsPerSecond: 128_000 });
   // Use what the browser actually chose (it may add codecs or differ from the request).
   if (recorder.mimeType) mime = recorder.mimeType;
   recorder.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
@@ -103,6 +108,7 @@ function finishRecording() {
   const p = x => String(x).padStart(2, '0');
   const take = {
     id: Date.now(),
+    blob,
     url: URL.createObjectURL(blob),
     size: blob.size,
     name: `take-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.${ext}`

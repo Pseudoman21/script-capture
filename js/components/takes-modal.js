@@ -28,13 +28,7 @@ class TakesModal extends HTMLElement {
     this.querySelector('#reviewClose').addEventListener('click', () => this.close());
     this.modal.addEventListener('click', e => { if (e.target === this.modal) this.close(); });
 
-    this.querySelector('#downloadBtn').addEventListener('click', () => {
-      if (!this.activeTake) return;
-      const a = document.createElement('a');
-      a.href = this.activeTake.url;
-      a.download = this.activeTake.name;
-      a.click();
-    });
+    this.querySelector('#downloadBtn').addEventListener('click', () => this.download(this.activeTake));
 
     this.querySelector('#deleteBtn').addEventListener('click', () => {
       if (!this.activeTake) return;
@@ -53,6 +47,31 @@ class TakesModal extends HTMLElement {
       bus.dispatchEvent(new CustomEvent('takes:updated', { detail: { count: this.takes.length } }));
       this.open(e.detail.take);
     });
+  }
+
+  // Phones: hand the file to the share sheet ("Save Video" / "Save to Files").
+  // Chrome on iPhone ignores <a download> for in-memory videos, and Chrome on
+  // Android often does too, so the share sheet is the reliable path there.
+  // Desktop: a real link, attached to the page, clicked once (a detached link
+  // is not always followed by Chrome).
+  async download(take) {
+    if (!take) return;
+    const mobile = matchMedia('(pointer: coarse)').matches;
+    if (mobile && take.blob && navigator.canShare) {
+      const file = new File([take.blob], take.name, { type: take.blob.type });
+      if (navigator.canShare({ files: [file] })) {
+        try { await navigator.share({ files: [file] }); return; }
+        catch (e) { if (e && e.name === 'AbortError') return; }
+      }
+    }
+    const a = document.createElement('a');
+    a.href = take.url;
+    a.download = take.name;
+    a.rel = 'noopener';
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => a.remove(), 1000);
   }
 
   renderList() {
