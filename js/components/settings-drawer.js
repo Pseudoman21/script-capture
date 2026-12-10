@@ -1,7 +1,7 @@
 import { state, save, commit, bus } from '../store.js';
 import { startCamera } from '../camera.js';
 import { formatHint } from '../recorder.js';
-import { boostSupported, isIOS } from '../audio.js';
+import { boostSupported } from '../audio.js';
 
 class SettingsDrawer extends HTMLElement {
   connectedCallback() {
@@ -110,8 +110,7 @@ class SettingsDrawer extends HTMLElement {
 
     this.querySelector('#formatHint').textContent = formatHint;
     this.querySelector('#gainField').hidden = !boostSupported;
-    this.querySelector('#gainHint').textContent = !boostSupported ? '' : isIOS
-      ? 'Set before you start recording. 100% records the mic untouched. Boosting on iPhone is experimental: if the video stops early, go back to 100%.'
+    this.querySelector('#gainHint').textContent = !boostSupported ? ''
       : 'Set before you start recording to boost a quiet mic. 100% records the mic untouched.';
 
     bus.addEventListener('camera:devices', e => this.renderDevices(e.detail));

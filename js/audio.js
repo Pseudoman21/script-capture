@@ -9,8 +9,8 @@ let ctx = null, source = null, gain = null, dest = null, sourceTrack = null;
 
 // At 100% the raw mic is recorded and Web Audio is never started: that is the
 // path known to work everywhere. On iPhone/iPad (Safari and Chrome are both
-// WebKit there), recording a boosted track has been seen to stop the video
-// after ~30s while audio carries on — see the hint shown under the slider.
+// WebKit there), a boosted track whose clock drifts from the camera's can stop
+// the video mid-recording — ensureContext() matches the mic's sample rate.
 export const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
   (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 export const boostSupported = !!(window.AudioContext || window.webkitAudioContext);
@@ -18,20 +18,35 @@ export const boostSupported = !!(window.AudioContext || window.webkitAudioContex
 const level = () => Math.max(0, Number(state.micGain) || 1);
 const boosting = () => Math.abs(level() - 1) > 0.01;
 
-function ensureContext() {
+// The context runs at the mic's own sample rate. A mismatch (iOS mics are
+// 48kHz, contexts often default to 44.1kHz) makes the boosted audio's clock
+// drift from the camera's, and iOS's MP4 writer then stops taking video.
+function micRate(stream) {
+  const mic = stream && stream.getAudioTracks()[0];
+  const s = mic && mic.getSettings ? mic.getSettings() : {};
+  return s.sampleRate || undefined;
+}
+
+function ensureContext(stream) {
+  const rate = micRate(stream);
+  if (ctx && rate && ctx.sampleRate !== rate) {
+    try { ctx.close(); } catch (e) {}
+    ctx = null; source = null; gain = null; dest = null; sourceTrack = null;
+  }
   if (ctx) return ctx;
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) return null;
-  try { ctx = new AC(); } catch (e) { ctx = null; }
+  try { ctx = rate ? new AC({ sampleRate: rate }) : new AC(); }
+  catch (e) { try { ctx = new AC(); } catch (e2) { ctx = null; } }
   return ctx;
 }
 
 // Call synchronously inside a user gesture (the record click): iOS Safari and
 // Chrome only let an AudioContext start running from one.
 // Resolves once it is running, or after a short timeout (then we use the raw mic).
-export function unlockAudio() {
-  if (!boosting() && !ctx) return Promise.resolve();
-  const c = ensureContext();
+export function unlockAudio(stream) {
+  if (!boosting()) return Promise.resolve();
+  const c = ensureContext(stream);
   if (!c || c.state === 'running') return Promise.resolve();
   const resumed = c.resume().catch(() => {});
   return Promise.race([resumed, new Promise(r => setTimeout(r, 600))]);
@@ -42,7 +57,7 @@ export function processedAudioTrack(stream) {
   const mic = stream.getAudioTracks()[0];
   if (!mic) return null;
   if (!boosting()) return mic;
-  const c = ensureContext();
+  const c = ensureContext(stream);
   if (!c || c.state !== 'running' || !c.createMediaStreamDestination) return mic;
   try {
     if (sourceTrack !== mic) {

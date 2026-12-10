@@ -1,6 +1,6 @@
 import { state, bus } from './store.js';
 import { getStream } from './camera.js';
-import { unlockAudio, processedAudioTrack } from './audio.js';
+import { unlockAudio, processedAudioTrack, isIOS } from './audio.js';
 
 // Order matters. Explicit AAC-in-MP4 first (plays everywhere, incl. iOS Photos
 // and Android galleries). Bare 'video/mp4' is only safe where the browser's
@@ -38,6 +38,22 @@ export const formatHint = staticMime
   ? 'Saving as ' + (staticMime.startsWith('video/mp4') ? 'MP4' : 'WebM') + '. The script overlay is never part of the recording.'
   : 'This browser cannot record video (MediaRecorder unavailable). Try Chrome.';
 
+// Bitrate follows the real capture size instead of a fixed 8 Mbps, which was
+// too much for older phones at 1080p and too little at 4K. On iPhone/iPad,
+// Safari's own defaults are tuned to each device's encoder, so we pass none:
+// a forced 8 Mbps is the likely reason an iPhone XR stopped video at ~30s.
+function recorderOptions(stream) {
+  const opts = { mimeType: mime };
+  if (isIOS) return opts;
+  const v = stream.getVideoTracks()[0];
+  const s = v && v.getSettings ? v.getSettings() : {};
+  const pixels = (s.width || 1920) * (s.height || 1080);
+  const fps = Math.min(s.frameRate || 30, 60);
+  opts.videoBitsPerSecond = Math.round(Math.min(16e6, Math.max(1.5e6, pixels * fps * 0.08)));
+  opts.audioBitsPerSecond = 128_000;
+  return opts;
+}
+
 let recorder = null, mime = '', chunks = [], startedAt = 0, elapsed = 0, timerInt = null, arming = false;
 
 export function isRecording() { return !!recorder && recorder.state !== 'inactive'; }
@@ -54,7 +70,7 @@ function tickTimer() {
 export async function startRecording() {
   const stream = getStream();
   if (!stream || arming) return;
-  const audioReady = unlockAudio(); // must start before any await, while we're still in the click
+  const audioReady = unlockAudio(stream); // must start before any await, while we're still in the click
   mime = pickMime(stream);
   if (!mime) return;
   const audio = stream.getAudioTracks()[0];
@@ -72,11 +88,14 @@ export async function startRecording() {
   // Unboosted: record the camera stream itself, exactly as before the boost existed.
   const recStream = !recAudio || recAudio === audio ? stream
     : new MediaStream([...stream.getVideoTracks(), recAudio]);
-  recorder = new MediaRecorder(recStream, { mimeType: mime, videoBitsPerSecond: 8_000_000, audioBitsPerSecond: 128_000 });
+  recorder = new MediaRecorder(recStream, recorderOptions(stream));
   // Use what the browser actually chose (it may add codecs or differ from the request).
   if (recorder.mimeType) mime = recorder.mimeType;
   recorder.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
   recorder.onstop = finishRecording;
+  recorder.onerror = () => stopRecording();
+  const vTrack = stream.getVideoTracks()[0];
+  if (vTrack) vTrack.addEventListener('ended', stopRecording, { once: true });
   // No timeslice: iOS Safari drops/desyncs audio when MP4 is emitted in
   // 1-second fragments. One blob on stop works on every platform.
   recorder.start();
