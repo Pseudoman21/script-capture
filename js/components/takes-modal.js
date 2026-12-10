@@ -14,6 +14,7 @@ class TakesModal extends HTMLElement {
             <button id="downloadBtn" class="btn btn-primary">Download</button>
             <button id="deleteBtn" class="btn btn-ghost">Delete take</button>
           </div>
+          <p id="boostNote" class="hint" hidden></p>
           <ul id="takesList" class="takes"></ul>
           <p class="hint">Takes live in this tab only — download the ones you want before closing or reloading.</p>
         </div>
@@ -22,6 +23,8 @@ class TakesModal extends HTMLElement {
     this.modal = this.querySelector('#review');
     this.reviewVideo = this.querySelector('#reviewVideo');
     this.takesList = this.querySelector('#takesList');
+    this.downloadBtn = this.querySelector('#downloadBtn');
+    this.boostNote = this.querySelector('#boostNote');
     this.takes = [];
     this.activeTake = null;
 
@@ -38,14 +41,20 @@ class TakesModal extends HTMLElement {
       this.activeTake = this.takes[0] || null;
       bus.dispatchEvent(new CustomEvent('takes:updated', { detail: { count: this.takes.length } }));
       if (!this.activeTake) { this.close(); return; }
-      this.reviewVideo.src = this.activeTake.url;
-      this.renderList();
+      this.select(this.activeTake);
     });
 
     bus.addEventListener('take:added', e => {
       this.takes.unshift(e.detail.take);
       bus.dispatchEvent(new CustomEvent('takes:updated', { detail: { count: this.takes.length } }));
       this.open(e.detail.take);
+    });
+
+    bus.addEventListener('take:changed', e => {
+      const t = e.detail.take;
+      if (!this.takes.includes(t)) return;
+      if (t === this.activeTake && !this.modal.hidden) this.select(t);
+      else this.renderList();
     });
   }
 
@@ -74,22 +83,33 @@ class TakesModal extends HTMLElement {
     setTimeout(() => a.remove(), 1000);
   }
 
+  select(t) {
+    this.activeTake = t;
+    if (this.reviewVideo.getAttribute('src') !== t.url) this.reviewVideo.src = t.url;
+    this.downloadBtn.disabled = !!t.boosting;
+    this.downloadBtn.textContent = t.boosting ? 'Boosting audio…' : 'Download';
+    this.boostNote.hidden = !(t.boosting || t.boostFailed);
+    this.boostNote.textContent = t.boosting
+      ? 'Making the audio louder. This preview is the original; it updates when done.'
+      : "Couldn't boost this take's audio, so it's saved at the original volume.";
+    this.renderList();
+  }
+
   renderList() {
     this.takesList.innerHTML = '';
     this.takes.forEach(t => {
       const li = document.createElement('li');
       li.className = this.activeTake && t.id === this.activeTake.id ? 'active' : '';
-      li.innerHTML = `<span>${t.name}</span><span class="meta">${(t.size / 1048576).toFixed(1)} MB</span>`;
-      li.addEventListener('click', () => { this.activeTake = t; this.reviewVideo.src = t.url; this.renderList(); });
+      const meta = t.boosting ? 'Boosting audio…' : `${(t.size / 1048576).toFixed(1)} MB`;
+      li.innerHTML = `<span>${t.name}</span><span class="meta">${meta}</span>`;
+      li.addEventListener('click', () => this.select(t));
       this.takesList.appendChild(li);
     });
   }
 
   open(take) {
     if (!take && !this.takes.length) return;
-    this.activeTake = take || this.activeTake || this.takes[0];
-    this.reviewVideo.src = this.activeTake.url;
-    this.renderList();
+    this.select(take || this.activeTake || this.takes[0]);
     this.modal.hidden = false;
   }
 

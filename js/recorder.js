@@ -1,6 +1,7 @@
 import { state, bus } from './store.js';
 import { getStream } from './camera.js';
-import { unlockAudio, processedAudioTrack, isIOS } from './audio.js';
+import { unlockAudio, processedAudioTrack, isWebKit, micLevel } from './audio.js';
+import { boostTake, preloadBoost } from './boost.js';
 
 // Order matters. Explicit AAC-in-MP4 first (plays everywhere, incl. iOS Photos
 // and Android galleries). Bare 'video/mp4' is only safe where the browser's
@@ -38,21 +39,10 @@ export const formatHint = staticMime
   ? 'Saving as ' + (staticMime.startsWith('video/mp4') ? 'MP4' : 'WebM') + '. The script overlay is never part of the recording.'
   : 'This browser cannot record video (MediaRecorder unavailable). Try Chrome.';
 
-// Bitrate follows the real capture size instead of a fixed 8 Mbps, which was
-// too much for older phones at 1080p and too little at 4K. On iPhone/iPad,
-// Safari's own defaults are tuned to each device's encoder, so we pass none:
-// a forced 8 Mbps is the likely reason an iPhone XR stopped video at ~30s.
-function recorderOptions(stream) {
-  const opts = { mimeType: mime };
-  if (isIOS) return opts;
-  const v = stream.getVideoTracks()[0];
-  const s = v && v.getSettings ? v.getSettings() : {};
-  const pixels = (s.width || 1920) * (s.height || 1080);
-  const fps = Math.min(s.frameRate || 30, 60);
-  opts.videoBitsPerSecond = Math.round(Math.min(16e6, Math.max(1.5e6, pixels * fps * 0.08)));
-  opts.audioBitsPerSecond = 128_000;
-  return opts;
-}
+// The fixed rates the app shipped with while iPhone recording worked. Letting
+// Safari pick its own rate and capping the camera at 30fps both made iPhones
+// freeze the video mid-recording, so neither is done.
+const recorderOptions = () => ({ mimeType: mime, videoBitsPerSecond: 8_000_000, audioBitsPerSecond: 128_000 });
 
 let recorder = null, mime = '', chunks = [], startedAt = 0, elapsed = 0, timerInt = null, arming = false;
 
@@ -88,14 +78,12 @@ export async function startRecording() {
   // Unboosted: record the camera stream itself, exactly as before the boost existed.
   const recStream = !recAudio || recAudio === audio ? stream
     : new MediaStream([...stream.getVideoTracks(), recAudio]);
-  recorder = new MediaRecorder(recStream, recorderOptions(stream));
+  recorder = new MediaRecorder(recStream, recorderOptions());
+  if (isWebKit && hasMic && micLevel() !== 1) preloadBoost();
   // Use what the browser actually chose (it may add codecs or differ from the request).
   if (recorder.mimeType) mime = recorder.mimeType;
   recorder.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
   recorder.onstop = finishRecording;
-  recorder.onerror = () => stopRecording();
-  const vTrack = stream.getVideoTracks()[0];
-  if (vTrack) vTrack.addEventListener('ended', stopRecording, { once: true });
   // No timeslice: iOS Safari drops/desyncs audio when MP4 is emitted in
   // 1-second fragments. One blob on stop works on every platform.
   recorder.start();
@@ -134,7 +122,25 @@ function finishRecording() {
     size: blob.size,
     name: `take-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.${ext}`
   };
+  // WebKit records the raw mic (a live boost freezes its video), so the boost
+  // is applied to the finished file instead. The unboosted take is usable
+  // right away; it is swapped for the louder one when that is ready.
+  const gain = micLevel();
+  if (isWebKit && gain !== 1) take.boosting = true;
   bus.dispatchEvent(new CustomEvent('take:added', { detail: { take } }));
+  if (!take.boosting) return;
+  boostTake(blob, take.name, gain).then(louder => {
+    URL.revokeObjectURL(take.url);
+    take.blob = louder;
+    take.url = URL.createObjectURL(louder);
+    take.size = louder.size;
+  }).catch(err => {
+    console.warn('Audio boost failed; keeping the original take.', err);
+    take.boostFailed = true;
+  }).finally(() => {
+    take.boosting = false;
+    bus.dispatchEvent(new CustomEvent('take:changed', { detail: { take } }));
+  });
 }
 
 export function togglePause() {

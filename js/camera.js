@@ -14,9 +14,7 @@ export async function startCamera() {
   const h = Number(state.quality);
   // No echo cancellation: nothing plays through the speaker while recording,
   // and on iPhones the voice-processing it enables makes the mic much quieter.
-  // Cap at 30fps: phones may otherwise hand over 60fps, doubling the encoder
-  // load, which older iPhones can't sustain for long recordings.
-  const size = { width: { ideal: Math.round(h * 16 / 9) }, height: { ideal: h }, frameRate: { ideal: 30, max: 30 } };
+  const size = { width: { ideal: Math.round(h * 16 / 9) }, height: { ideal: h } };
   const constraints = {
     video: state.videoId
       ? { deviceId: { exact: state.videoId }, ...size }

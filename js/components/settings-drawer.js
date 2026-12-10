@@ -1,7 +1,7 @@
 import { state, save, commit, bus } from '../store.js';
 import { startCamera } from '../camera.js';
 import { formatHint } from '../recorder.js';
-import { boostSupported } from '../audio.js';
+import { boostSupported, isWebKit } from '../audio.js';
 
 class SettingsDrawer extends HTMLElement {
   connectedCallback() {
@@ -110,7 +110,8 @@ class SettingsDrawer extends HTMLElement {
 
     this.querySelector('#formatHint').textContent = formatHint;
     this.querySelector('#gainField').hidden = !boostSupported;
-    this.querySelector('#gainHint').textContent = !boostSupported ? ''
+    this.querySelector('#gainHint').textContent = !boostSupported ? '' : isWebKit
+      ? 'Boosts a quiet mic. On this browser the boost is applied after you stop: the take takes a few seconds to process (the first time also downloads a ~32 MB audio tool). 100% skips this.'
       : 'Set before you start recording to boost a quiet mic. 100% records the mic untouched.';
 
     bus.addEventListener('camera:devices', e => this.renderDevices(e.detail));
