@@ -12,16 +12,17 @@ export async function startCamera() {
   if (stream) stream.getTracks().forEach(t => t.stop());
   showGate('Starting camera…', 'Allow camera and microphone access when your browser asks.');
   const h = Number(state.quality);
-  // No echo cancellation: nothing plays through the speaker while recording,
-  // and on iPhones the voice-processing it enables makes the mic much quieter.
+  // Echo cancellation stays on (as originally shipped): turning it off changes
+  // the iPhone mic's audio mode while the camera runs, an untested risk.
+  // Quiet audio is raised after recording instead (boost.js).
   const size = { width: { ideal: Math.round(h * 16 / 9) }, height: { ideal: h } };
   const constraints = {
     video: state.videoId
       ? { deviceId: { exact: state.videoId }, ...size }
       : { facingMode: 'user', ...size },
     audio: state.audioId
-      ? { deviceId: { exact: state.audioId }, echoCancellation: false, noiseSuppression: true, autoGainControl: true }
-      : { echoCancellation: false, noiseSuppression: true, autoGainControl: true }
+      ? { deviceId: { exact: state.audioId }, echoCancellation: true, noiseSuppression: true }
+      : { echoCancellation: true, noiseSuppression: true }
   };
   try {
     stream = await navigator.mediaDevices.getUserMedia(constraints);

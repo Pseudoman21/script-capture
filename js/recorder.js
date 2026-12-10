@@ -3,12 +3,14 @@ import { getStream } from './camera.js';
 import { unlockAudio, processedAudioTrack, isWebKit, micLevel } from './audio.js';
 import { boostTake, preloadBoost } from './boost.js';
 
-// Order matters. Explicit AAC-in-MP4 first (plays everywhere, incl. iOS Photos
-// and Android galleries). Bare 'video/mp4' is only safe where the browser's
-// default audio codec is AAC (Safari) — Chrome picks Opus-in-MP4, which most
-// phone players treat as silent — so it is verified separately in pickMime().
+// Never ask for a specific H.264 level: 'avc1.42E01E' is Baseline level 3.0,
+// which tops out near standard definition. Safari honours it, so at 1080p
+// the iPhone encoder falls behind and the video freezes partway through
+// while audio carries on. Safari's own default ('video/mp4') is H.264 at a
+// level that fits the capture size, plus AAC, so it is preferred there.
+// Chrome's default audio in MP4 is Opus, which most phone players treat as
+// silent, so other browsers ask for AAC explicitly (without a level).
 const MP4_AAC = [
-  'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
   'video/mp4;codecs=avc1,mp4a.40.2',
   'video/mp4;codecs=avc1,mp4a'
 ];
@@ -28,6 +30,7 @@ function bareMp4IsAac(stream) {
 }
 
 function pickMime(stream) {
+  if (isWebKit && stream && bareMp4IsAac(stream)) return 'video/mp4';
   const aac = MP4_AAC.find(supported);
   if (aac) return aac;
   if (stream && bareMp4IsAac(stream)) return 'video/mp4';
