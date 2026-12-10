@@ -10,6 +10,7 @@ import './components/settings-drawer.js';
 import './components/countdown-overlay.js';
 import './components/takes-modal.js';
 import './components/coffee-modal.js';
+import './debug.js';
 
 // ---------- keyboard shortcuts (span multiple components, kept centralized) ----------
 addEventListener('keydown', e => {

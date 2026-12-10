@@ -81,7 +81,9 @@ export async function startRecording() {
   // Unboosted: record the camera stream itself, exactly as before the boost existed.
   const recStream = !recAudio || recAudio === audio ? stream
     : new MediaStream([...stream.getVideoTracks(), recAudio]);
-  recorder = new MediaRecorder(recStream, recorderOptions());
+  const options = recorderOptions();
+  recorder = new MediaRecorder(recStream, options);
+  bus.dispatchEvent(new CustomEvent('recorder:created', { detail: { recorder, stream, options, boostedLive: recStream !== stream } }));
   if (isWebKit && hasMic && micLevel() !== 1) preloadBoost();
   // Use what the browser actually chose (it may add codecs or differ from the request).
   if (recorder.mimeType) mime = recorder.mimeType;

@@ -27,7 +27,7 @@ export async function startCamera() {
   try {
     stream = await navigator.mediaDevices.getUserMedia(constraints);
     document.getElementById('preview').srcObject = stream;
-    bus.dispatchEvent(new CustomEvent('camera:ready'));
+    bus.dispatchEvent(new CustomEvent('camera:ready', { detail: { stream } }));
     await listDevices();
   } catch (err) {
     const denied = err && (err.name === 'NotAllowedError' || err.name === 'SecurityError');
