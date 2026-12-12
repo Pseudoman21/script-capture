@@ -99,10 +99,11 @@ export async function startRecording() {
   if (recorder.mimeType) mime = recorder.mimeType;
   recorder.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
   recorder.onstop = finishRecording;
-  // No timeslice: iOS Safari drops/desyncs audio when MP4 is emitted in
-  // 1-second fragments. One blob on stop works on every platform.
-  // Diagnostics only (?debug): &slice=N emits data every N ms, to see when video bytes stop.
-  const slice = DEBUG ? Number(DEBUG.get('slice')) || 0 : 0;
+  // Hand data over every second. Without a timeslice, iOS Safari stops
+  // writing video ~12s in (audio carries on) — measured on an iPhone 16 Pro:
+  // 80s take, 12 MB, frozen at 12s; with a 1s timeslice, 147s take, 134 MB
+  // (the full 8 Mbps), video to the end. (?debug&slice=N overrides; 0 = none.)
+  const slice = DEBUG && DEBUG.has('slice') ? Number(DEBUG.get('slice')) || 0 : 1000;
   if (slice > 0) recorder.start(slice); else recorder.start();
   elapsed = 0; startedAt = Date.now();
   timerInt = setInterval(tickTimer, 250);

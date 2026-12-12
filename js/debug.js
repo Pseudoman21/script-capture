@@ -17,7 +17,7 @@ function log(msg) {
 
 function panel() {
   const box = document.createElement('div');
-  box.style.cssText = 'position:fixed;left:8px;right:8px;bottom:110px;z-index:75;background:rgba(0,0,0,.82);' +
+  box.style.cssText = 'position:fixed;left:8px;right:8px;bottom:110px;z-index:65;background:rgba(0,0,0,.82);' +
     'color:#9f9;font:11px/1.35 ui-monospace,monospace;border-radius:10px;padding:8px;pointer-events:auto';
   pre = document.createElement('pre');
   pre.style.cssText = 'margin:0 0 6px;white-space:pre-wrap;max-height:30vh;overflow:auto';
