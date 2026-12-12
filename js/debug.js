@@ -76,9 +76,14 @@ if (new URLSearchParams(location.search).has('debug')) {
   bus.addEventListener('recorder:created', e => {
     const { recorder, stream, options, boostedLive } = e.detail;
     recStart = performance.now();
-    log(`REC START mime=${recorder.mimeType || options.mimeType} vbps=${options.videoBitsPerSecond || '-'} liveBoost=${boostedLive}`);
+    const q = new URLSearchParams(location.search);
+    log(`REC START mime=${recorder.mimeType || options.mimeType} vbps=${options.videoBitsPerSecond || 'browser'} slice=${q.get('slice') || 'none'} liveBoost=${boostedLive}`);
     recorder.addEventListener('error', ev => log('recorder ERROR ' + (ev.error && ev.error.name)));
-    recorder.addEventListener('dataavailable', ev => log(`recorder data ${(ev.data.size / 1048576).toFixed(2)} MB`));
+    let total = 0;
+    recorder.addEventListener('dataavailable', ev => {
+      total += ev.data.size;
+      log(`data +${(ev.data.size / 1024).toFixed(0)} KB (total ${(total / 1048576).toFixed(2)} MB)`);
+    });
     recorder.addEventListener('stop', () => log('recorder stop'));
     lastFrames = frames;
     clearInterval(tick);

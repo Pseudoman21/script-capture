@@ -45,7 +45,17 @@ export const formatHint = staticMime
 // The fixed rates the app shipped with while iPhone recording worked. Letting
 // Safari pick its own rate and capping the camera at 30fps both made iPhones
 // freeze the video mid-recording, so neither is done.
-const recorderOptions = () => ({ mimeType: mime, videoBitsPerSecond: 8_000_000, audioBitsPerSecond: 128_000 });
+const recorderOptions = () => {
+  const o = { mimeType: mime, videoBitsPerSecond: 8_000_000, audioBitsPerSecond: 128_000 };
+  // Diagnostics only (?debug): &vbps=N overrides the video bitrate (0 = let the browser choose).
+  if (DEBUG && DEBUG.has('vbps')) {
+    const v = Number(DEBUG.get('vbps'));
+    if (v > 0) o.videoBitsPerSecond = v; else delete o.videoBitsPerSecond;
+  }
+  return o;
+};
+// ?debug&vbps=… / &slice=… switches, for testing recorder variants on a phone.
+const DEBUG = new URLSearchParams(location.search).has('debug') ? new URLSearchParams(location.search) : null;
 
 let recorder = null, mime = '', chunks = [], startedAt = 0, elapsed = 0, timerInt = null, arming = false;
 
@@ -91,7 +101,9 @@ export async function startRecording() {
   recorder.onstop = finishRecording;
   // No timeslice: iOS Safari drops/desyncs audio when MP4 is emitted in
   // 1-second fragments. One blob on stop works on every platform.
-  recorder.start();
+  // Diagnostics only (?debug): &slice=N emits data every N ms, to see when video bytes stop.
+  const slice = DEBUG ? Number(DEBUG.get('slice')) || 0 : 0;
+  if (slice > 0) recorder.start(slice); else recorder.start();
   elapsed = 0; startedAt = Date.now();
   timerInt = setInterval(tickTimer, 250);
   document.body.classList.add('recording');
